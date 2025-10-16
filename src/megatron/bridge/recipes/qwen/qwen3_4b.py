@@ -32,6 +32,7 @@ from megatron.bridge.training.config import (
     TrainingConfig,
 )
 from megatron.bridge.training.mixed_precision import MixedPrecisionConfig
+from megatron.bridge.recipes.utils.optimizer_utils import distributed_muon_with_cosine_annealing
 
 
 def model_config(
@@ -93,6 +94,7 @@ def pretrain_config(
     lr: float = 3e-4,
     min_lr: float = 3e-5,
     lr_warmup_iters: int = 500,
+    optimizer_type: str = "adam",
     # Precision recipe
     precision_config: Optional[Union[MixedPrecisionConfig, str]] = "bf16_mixed",
     comm_overlap_config: Optional[CommOverlapConfig] = None,
@@ -148,12 +150,31 @@ def pretrain_config(
     )
     model_cfg.seq_length = seq_length
 
-    opt_config, scheduler = distributed_fused_adam_with_cosine_annealing(
-        lr_warmup_iters=lr_warmup_iters,
-        lr_decay_iters=train_iters,
-        max_lr=lr,
-        min_lr=min_lr,
-    )
+    if optimizer_type == "adam":
+        opt_config, scheduler = distributed_fused_adam_with_cosine_annealing(
+            lr_warmup_iters=lr_warmup_iters,
+            lr_decay_iters=train_iters,
+            adam_beta1=0.9,
+            adam_beta2=0.95,
+            adam_eps=1e-5,
+            weight_decay=0.1,
+            max_lr=lr,
+            min_lr=min_lr,
+        )
+
+        opt_config.use_precision_aware_optimizer = True
+        opt_config.main_params_dtype = torch.float32
+        opt_config.main_grads_dtype = torch.bfloat16
+        opt_config.exp_avg_dtype = torch.bfloat16
+        opt_config.exp_avg_sq_dtype = torch.bfloat16
+    elif optimizer_type == "muon":
+        opt_config, scheduler = distributed_muon_with_cosine_annealing(
+            lr_warmup_iters=lr_warmup_iters,
+            lr_decay_iters=train_iters,
+            max_lr=lr,
+        )
+    else:
+        raise ValueError(f"Invalid optimizer type: {optimizer_type}")
 
     # Config Container
     cfg = ConfigContainer(
