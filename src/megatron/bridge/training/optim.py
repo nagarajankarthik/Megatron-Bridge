@@ -18,7 +18,7 @@ import torch.nn as nn
 from megatron.core.optimizer import MegatronOptimizer, OptimizerConfig, get_megatron_optimizer, get_megatron_muon_optimizer
 from megatron.core.optimizer_param_scheduler import OptimizerParamScheduler
 from megatron.core.transformer.module import MegatronModule
-from megatron.core.optimizer.layer_wise_optimizer import get_shower_optimizer_for_mcore
+from megatron.core.optimizer.layer_wise_optimizer import get_layer_wise_optimizer
 from megatron.bridge.training.config import SchedulerConfig
 from megatron.core import mpu
 
@@ -56,14 +56,14 @@ def setup_optimizer(
         )
     else:
         if "dist" in optimizer_config.optimizer:
-            optimizer = get_shower_optimizer_for_mcore(
+            optimizer = get_layer_wise_optimizer(
                 model, optimizer_config,
                 pg_collection={
                     "dp_cp": mpu.get_data_parallel_group(True),
                     "tp": mpu.get_tensor_model_parallel_group(),
                     "expt_dp": mpu.get_expert_data_parallel_group()},
                 linear_optimizer=optimizer_config.optimizer.replace("dist_", ""),
-                split_qkv=False, # TODO
+                split_qkv=False,
             )
         else:
             optimizer = get_megatron_muon_optimizer(
